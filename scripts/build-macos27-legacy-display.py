@@ -801,8 +801,11 @@ if (KITS / 'AdspProbe.cpp').is_file() and (remoteproc / 'Sm7675RemoteProc.cpp').
             ROOT / '.cache/firmware/sensors/uke-sensors.pack',
             Path('/home/tonghua/Code/mcOS/work/firmware/sensors/uke-sensors.pack'),
         ]
-        sp_bin = next((p for p in sp_candidates if p.is_file()), None)
-        sp_bytes = sp_bin.read_bytes() if sp_bin else b''
+        # Fork build: the ~145 KiB pack embedded into __DATA_CONST,__const overflows the
+        # XNU prelink gap (Native __DATA_CONST overlaps a retained segment by 0x11598 B).
+        # Keep the pack on disk at /private/var/root/uke-sensors.pack instead.
+        sp_bin = None
+        sp_bytes = b''
         sp_c = BATT_OUT / 'UkeSensorPackFirmware.c'
         if sp_bytes:
             hex_rows = [', '.join(f'0x{b:02x}' for b in sp_bytes[i:i + 16]) for i in range(0, len(sp_bytes), 16)]
