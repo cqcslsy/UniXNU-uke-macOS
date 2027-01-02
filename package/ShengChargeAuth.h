@@ -32,6 +32,7 @@ typedef struct {
     int32_t diagnostic[ChargeDiagnosticCount];
     int32_t result, last_result, host_ready;
     uint8_t online, enabled, slave, tries, seed_index, vdm_command, diagnostic_cursor, diagnostic_due, cancelled;
+    uint8_t mipps_attempts, id_tries;
     uint8_t challenge[32], expected[32];
 } ShengChargeAuth;
 

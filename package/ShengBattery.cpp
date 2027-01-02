@@ -70,7 +70,7 @@ namespace {
 constexpr uint32_t kRequestMs = 2000, kUcsiTimeoutMs = 5000, kRefreshMs = 30000, kRefreshChgMs = 10000, kRetryMs = 5000, kSlowEvery = 10, kRing = 16, kMessage = 560;
 IOInterruptEventSource *volatile gBatteryInbox = nullptr;
 volatile uint32_t gBatteryWakeRefresh = 0;
-volatile uint32_t gChargeLimitPct = 100;
+volatile uint32_t gChargeLimitPct = 0;
 volatile uint32_t gChargeLimitDirty = 0;
 // XM_PROP_CC_ORIENTATION in the stock Uke qti_battery_charger module.
 constexpr uint32_t kCcOrientationProperty = 52, kCcTimeoutMs = 300;
@@ -169,7 +169,11 @@ class ShengBattery : public IOPMPowerSource {
         }
         const int connected = ((status >> 19) & 1) && !usbDisconnected;
         const int pd_sink = ((status >> 16) & 7) == 3 && !((status >> 20) & 1);
-        sheng_charge_auth_observe(&auth, connected, pd_sink ? 6 : 5, now);
+        /* PR #242: accept either UCSI PD sink OR firmware RealType PD/DRP/PPS (6..8). */
+        const int real_type = ((bm.valid >> BmRealType) & 1u) ? bm.value[BmRealType] : 0;
+        const int xm_pd = ((bm.valid >> BmUsbOnline) & 1u) && bm.value[BmUsbOnline] != 0 &&
+                          real_type >= 6 && real_type <= 8;
+        sheng_charge_auth_observe(&auth, connected, (pd_sink || xm_pd) ? 6 : 5, now);
         return true;
     }
 
@@ -774,6 +778,8 @@ class ShengBattery : public IOPMPowerSource {
             if (!observeCable() && ((bm.valid >> BmUsbOnline) & 1)) {
                 int type = (bm.valid >> BmUsbAdapter) & 1 ? bm.value[BmUsbAdapter] : 0;
                 if (!type && ((bm.valid >> BmUsbType) & 1)) type = bm.value[BmUsbType];
+                if (type < 6 && ((bm.valid >> BmUsbType) & 1) && bm.value[BmUsbType] >= 6 && bm.value[BmUsbType] <= 8)
+                    type = bm.value[BmUsbType];
                 if (type < 6 && ((bm.valid >> BmRealType) & 1) && bm.value[BmRealType] >= 6 && bm.value[BmRealType] <= 8)
                     type = bm.value[BmRealType];
                 sheng_charge_auth_observe(&auth, bm.value[BmUsbOnline], type, chargeNowMs());
@@ -1037,7 +1043,7 @@ public:
 
     bool startBattery() {
         sheng_battmgr_init(&bm);
-        unsigned ma = 0, fc = 1, chargeLimit = 100;
+        unsigned ma = 0, fc = 1, chargeLimit = 0;
         if (PE_parse_boot_argn("sheng-usb-sdp-ma", &ma, sizeof ma))
             bm.sdp_limit_ua = ma > 3000u ? 3000000u : ma * 1000u;
         if (PE_parse_boot_argn("uke-fastchg", &fc, sizeof fc))

@@ -257,25 +257,28 @@ static void check_charger_control(ShengBattmgr *b)
         return;
     }
 
-    /* 3. Input current limit: NEVER lower below current firmware limit.
-     * For SDP (< 900 mA @ 5V) raise to sdp_limit_ua; for fast chargers / PD / QC
-     * raise up to reported usb_max (capped at 5 A). */
-    if (b->limit_tries < 3) {
-        const int vmax_mv = HAS(BmUsbVoltageMax) ? V(BmUsbVoltageMax) / 1000 : 5000;
-        const int cur_lim = HAS(BmUsbLimit) ? V(BmUsbLimit) : 0;
-        uint32_t want = 0;
-        if (HAS(BmUsbMax) && V(BmUsbMax) >= 1500000) {
-            want = (uint32_t)V(BmUsbMax);
-            if (want > 5000000u) want = 5000000u;
-        } else if (vmax_mv <= 5500 && port == 1) {
-            want = b->sdp_limit_ua;
-        }
-        if (want && (int32_t)want > cur_lim + 100000) {
-            b->set_opcode = SHENG_BATTMGR_OP_USB_SET;
-            b->set_property = 5u; /* USB_INPUT_CURR_LIMIT */
-            b->set_value = want;
-            b->limit_tries++;
-            return;
+    /* 3. Input current limit: align with PR #242 / SharkyWoA bm_evaluate_sdp_cdp_icl().
+     * Never overwrite ICL on PD / PD_DRP / PD_PPS (6..8) ports; prefer BmRealType over
+     * BmUsbType / BmUsbAdapter for port classification; conservatively write ICL only
+     * for confirmed SDP (BmProtoUsbSdp), and never lower the current firmware limit. */
+    {
+        const int usb_type = HAS(BmUsbType) ? V(BmUsbType) : 0;
+        const int real_type = HAS(BmRealType) ? V(BmRealType) : 0;
+        const int adapter = HAS(BmUsbAdapter) ? V(BmUsbAdapter) : 0;
+        const int pd_port = (usb_type >= 6 && usb_type <= 8) ||
+                            (real_type >= 6 && real_type <= 8) ||
+                            (adapter >= 6 && adapter <= 8);
+        const int icl_type = real_type > 0 ? real_type : (usb_type > 0 ? usb_type : adapter);
+        if (!pd_port && icl_type == BmProtoUsbSdp && b->limit_tries < 3) {
+            const uint32_t want = b->sdp_limit_ua;
+            const int32_t cur_lim = HAS(BmUsbLimit) ? V(BmUsbLimit) : 0;
+            if (want && (int32_t)want > cur_lim + 100000) {
+                b->set_opcode = SHENG_BATTMGR_OP_USB_SET;
+                b->set_property = 5u; /* USB_INPUT_CURR_LIMIT */
+                b->set_value = want;
+                b->limit_tries++;
+                return;
+            }
         }
     }
 

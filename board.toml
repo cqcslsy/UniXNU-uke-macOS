@@ -836,7 +836,9 @@ kernel_args = [
   # before powering WCN6750 rails, so early boot is unaffected. Add `log-bluetooth=2` (controller RX/
   # process trace) or `log-bluetooth=3` (HCI ring buffer) or `bt-rails=0` (skip RPMh vote) when
   # debugging (keep total kernel_args <= 1000 bytes).
-  "bluetooth=1",
+  "bluetooth=0",
+  "charge-limit=0",
+  "sheng-usb-sdp-ma=1500",
   # "bt-rails=0",
   "disable-watchdogd=1",
   # "exec-log=1",
